@@ -206,6 +206,6 @@ flowchart LR
     merge --> main["main, where CI runs again on the merge"]
 ```
 
-**Rules on `main`:** the four checks must pass, force pushes and deleting the branch are refused, and the owner may still push directly.
+**Rules on `main`:** the four checks must pass, force pushes and deleting the branch are refused.
 
-**To notice:** the checks run on pull requests and on `main`, not on every branch push. They lint for real errors, not formatting or strict typing, which is recorded in `docs/DECISIONS.md`.
+**To notice:** the checks run on pull requests and on `main`, not on every branch push. They lint for real errors, not formatting or strict typing.
