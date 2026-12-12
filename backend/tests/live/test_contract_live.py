@@ -127,6 +127,16 @@ def test_patch_user(api, admin, temp_user):
     assert (missing.status_code, missing.json()) == (404, {"error": "User not found"})
 
 
+def test_reset_password(api, admin, temp_user):
+    headers = sign_in(api, temp_user["email"], PASSWORD)
+    url = f"/api/users/{temp_user['id']}/reset-password"
+    assert api.post(url, headers=headers).status_code == 403
+    assert api.post(url, headers=admin).json() == temp_user
+    assert api.get("/api/auth/me", headers=headers).status_code == 401
+    again = sign_in(api, temp_user["email"], PASSWORD)
+    assert api.get("/api/events", headers=again).json() == {"error": "Password change required"}
+
+
 def test_delete_user(api, admin, temp_user):
     url = f"/api/users/{temp_user['id']}"
     assert api.delete(url, headers=admin).json() == {"message": "User deleted"}

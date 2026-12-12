@@ -22,7 +22,7 @@ export default function ChangePassword() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!REQUIREMENTS.every(([, met]) => met(next))) return setError("Your new password does not meet all the requirements yet.");
-    if (next === current) return setError("Choose a password that differs from the temporary one.");
+    if (next === current) return setError("Choose a password that differs from the current one.");
     if (next !== confirm) return setError("The new passwords do not match.");
     setError("");
     setBusy(true);
@@ -62,7 +62,7 @@ export default function ChangePassword() {
           PenguWave
         </div>
         <h1 className="auth-title">Set a new password</h1>
-        <p className="auth-subtitle">Your password is temporary. Choose a new one to continue.</p>
+        <p className="auth-subtitle">Choose a new password to continue.</p>
         <ul className="checklist">
           <li className="checklist-title">The new password needs:</li>
           {REQUIREMENTS.map(([label, met]) => (

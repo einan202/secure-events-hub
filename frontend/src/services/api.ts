@@ -105,4 +105,6 @@ export const createUser = (user: { email: string; password: string; role: string
   api<User>("/api/users", "POST", user);
 export const updateUser = (id: string, changes: { role?: string; status?: string }) =>
   api<User>(`/api/users/${encodeURIComponent(id)}`, "PATCH", changes);
+export const resetPassword = (id: string) =>
+  api<User>(`/api/users/${encodeURIComponent(id)}/reset-password`, "POST");
 export const deleteUser = (id: string) => api(`/api/users/${encodeURIComponent(id)}`, "DELETE");

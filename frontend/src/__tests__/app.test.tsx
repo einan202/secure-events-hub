@@ -114,7 +114,7 @@ describe("temporary password", () => {
 
   it.each([
     ["a weak password", "abc", "Your new password does not meet all the requirements yet."],
-    ["the temporary one again", "Temp#12345", "Choose a password that differs from the temporary one."],
+    ["the temporary one again", "Temp#12345", "Choose a password that differs from the current one."],
   ])("explains %s without sending it", async (_, next, message) => {
     localStorage.setItem("token", "t");
     const fetchMock = fakeApi({ "GET /api/auth/me": [200, temporary] });
@@ -202,6 +202,65 @@ describe("deleting a user needs a confirmation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete admin@penguwave.io" }));
     expect(screen.getAllByText("Delete this user?")).toHaveLength(1);
     expect(screen.getByRole("group", { name: "Confirm deleting admin@penguwave.io" })).toBeTruthy();
+  });
+});
+
+describe("an admin resets another user's password", () => {
+  const second = { id: "usr-9", email: "second@penguwave.io", role: "viewer", status: "active" };
+  const reset = "POST /api/users/usr-9/reset-password";
+
+  function openUsers(reply: [number, unknown] = [200, second]) {
+    localStorage.setItem("token", "t");
+    const fetchMock = fakeApi({
+      "GET /api/auth/me": [200, user("admin")],
+      "GET /api/users": [200, [user("admin"), second]],
+      [reset]: reply,
+    });
+    open("/users");
+    return fetchMock;
+  }
+  const posts = (fetchMock: ReturnType<typeof openUsers>) =>
+    fetchMock.mock.calls.filter(([, init]) => init.method === "POST");
+  const ask = async () =>
+    fireEvent.click(await screen.findByRole("button", { name: "Reset password of second@penguwave.io" }));
+
+  it("offers it for other users only", async () => {
+    openUsers();
+    await screen.findByRole("button", { name: "Reset password of second@penguwave.io" });
+    expect(screen.queryByRole("button", { name: "Reset password of admin@penguwave.io" })).toBeNull();
+  });
+
+  it("asks first, and never asks the admin for a password", async () => {
+    const fetchMock = openUsers();
+    await ask();
+    expect(screen.getByRole("group", { name: "Confirm resetting second@penguwave.io" })).toBeTruthy();
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it("resets after Yes, reset, sends no password and says so", async () => {
+    const fetchMock = openUsers();
+    await ask();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, reset" }));
+    expect((await screen.findByRole("status")).textContent).toContain("second@penguwave.io will be asked");
+    expect(posts(fetchMock)[0][0]).toBe("http://api.test/api/users/usr-9/reset-password");
+    expect(posts(fetchMock)[0][1].body).toBeUndefined();
+  });
+
+  it("sends nothing when cancelled", async () => {
+    const fetchMock = openUsers();
+    await ask();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Require a new password?")).toBeNull();
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it("shows the server's message when refused", async () => {
+    openUsers([404, { error: "User not found" }]);
+    await ask();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, reset" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("User not found");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });
 

@@ -1,5 +1,6 @@
 """User management. Every route requires the admin role."""
 
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,6 +14,7 @@ from ..schemas import CreateUserRequest, UpdateUserRequest, UserOut
 from ..services.passwords import hash_password
 from .deps import require_admin
 
+log = logging.getLogger("penguwave.security")
 router = APIRouter(prefix="/api/users", dependencies=[Depends(require_admin)])
 
 
@@ -61,6 +63,23 @@ def update_user(
     if body.role:
         user.role = body.role
     db.commit()
+    return user
+
+
+@router.post("/{user_id}/reset-password", response_model=UserOut)
+def reset_password(
+    user: User = Depends(find_user),
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if user.id == admin.id:
+        # This would only lock the admin who is asking out of their own session.
+        raise HTTPException(400, "You cannot reset your own password")
+    # The admin never sets or sees a password: the user chooses a new one at their next sign-in.
+    user.must_change_password = True
+    user.token_version += 1  # ends every earlier session
+    db.commit()
+    log.warning("password reset: admin=%s user=%s", admin.id, user.id)
     return user
 
 

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { createUser, deleteUser, getUsers, updateUser } from "../services/api";
+import { createUser, deleteUser, getUsers, resetPassword, updateUser } from "../services/api";
 import Avatar from "../components/Avatar";
-import { PlusIcon, TrashIcon } from "../components/Icons";
+import { KeyIcon, PlusIcon, TrashIcon } from "../components/Icons";
 import { User } from "../types";
+import { useAuth } from "../hooks/useAuth";
 
 export default function UsersPage() {
+  const { user: me } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [error, setError] = useState("");
   // The user whose deletion is waiting for a second click. Only one at a time.
@@ -15,6 +17,27 @@ export default function UsersPage() {
   useEffect(() => {
     reload();
   }, []);
+
+  // The user whose reset is waiting for a second click. Only one row asks for something at a time.
+  const [resettingId, setResettingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+
+  const askReset = (id: string | null) => {
+    setResettingId(id);
+    setConfirmingId(null);
+    setError("");
+    setNotice("");
+  };
+
+  const handleReset = async (target: User) => {
+    askReset(null);
+    try {
+      await resetPassword(target.id);
+      setNotice(`${target.email} will be asked to choose a new password at the next sign-in.`);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
 
   const [showForm, setShowForm] = useState(false);
   const [newEmail, setNewEmail] = useState("");
@@ -72,6 +95,7 @@ export default function UsersPage() {
       </header>
 
       {error && <p role="alert" className="alert">{error}</p>}
+      {notice && <p role="status" className="notice">{notice}</p>}
 
       {showForm && (
         <section className="panel form-panel">
@@ -171,7 +195,17 @@ export default function UsersPage() {
                       </div>
                     </td>
                     <td className="cell-actions">
-                      {confirmingId === user.id ? (
+                      {resettingId === user.id ? (
+                        <span className="confirm confirm-reset" role="group" aria-label={`Confirm resetting ${user.email}`}>
+                          <span>Require a new password?</span>
+                          <button className="btn btn-sm btn-primary" onClick={() => handleReset(user)}>
+                            Yes, reset
+                          </button>
+                          <button className="btn btn-sm" onClick={() => askReset(null)} autoFocus>
+                            Cancel
+                          </button>
+                        </span>
+                      ) : confirmingId === user.id ? (
                         <span className="confirm" role="group" aria-label={`Confirm deleting ${user.email}`}>
                           <span>Delete this user?</span>
                           <button className="btn btn-sm btn-danger" onClick={() => handleDelete(user.id)}>
@@ -182,14 +216,31 @@ export default function UsersPage() {
                           </button>
                         </span>
                       ) : (
-                        <button
-                          className="btn btn-sm btn-quiet-danger"
-                          aria-label={`Delete ${user.email}`}
-                          onClick={() => setConfirmingId(user.id)}
-                        >
-                          <TrashIcon />
-                          Delete
-                        </button>
+                        <span className="row-actions">
+                          {/* Not for yourself: it would only sign you out. */}
+                          {user.id !== me?.id && (
+                            <button
+                              className="btn btn-sm btn-quiet"
+                              title="Sign the user out and require a new password at the next sign-in"
+                              aria-label={`Reset password of ${user.email}`}
+                              onClick={() => askReset(user.id)}
+                            >
+                              <KeyIcon />
+                              Reset password
+                            </button>
+                          )}
+                          <button
+                            className="btn btn-sm btn-quiet-danger"
+                            aria-label={`Delete ${user.email}`}
+                            onClick={() => {
+                              askReset(null);
+                              setConfirmingId(user.id);
+                            }}
+                          >
+                            <TrashIcon />
+                            Delete
+                          </button>
+                        </span>
                       )}
                     </td>
                   </tr>
