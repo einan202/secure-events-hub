@@ -14,9 +14,11 @@ Needs Docker with Compose v2 (running), `bash`, `openssl`, and free ports 8088 a
 ```bash
 git clone https://github.com/einan202/secure-events-hub.git
 cd secure-events-hub
-./scripts/setup-env.sh                  # creates .env with random secrets, once
-docker compose up -d --build --wait     # builds, seeds the database and starts everything
+./scripts/setup-env.sh
+docker compose up -d --build --wait
 ```
+
+The setup script creates `.env` with random secrets, once. The last command builds the images, seeds the database and starts everything.
 
 ### Open the app: http://localhost:8088
 
