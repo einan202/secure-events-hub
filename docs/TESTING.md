@@ -11,7 +11,7 @@ Run `./scripts/setup-env.sh` once first.
 
 ## What is covered
 
-- **Sign-in:** password rule limits, identical answers for every failed login, forged and expired tokens, logout and revocation, rate limits, forced password change.
+- **Sign-in:** password rule limits, identical answers for every failed login, forged and expired tokens, logout and revocation, rate limits, forced password change, admin password reset.
 - **Authorization:** every protected route without a token and with the wrong role, other users' events, admin self-lockout.
 - **Data:** IP removal in all viewer responses, including inside text; paging, filters and invalid parameters.
 - **Frontend:** route guards, markup shown as text, paging, errors and timeouts.

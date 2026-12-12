@@ -148,7 +148,7 @@ sequenceDiagram
     Note over U,A: A token that was never revoked still expires after 15 minutes
 ```
 
-**Also ends every earlier session:** changing the password (diagram 1) raises the token version. **Known gap:** if the logout request cannot reach the server, the browser still forgets the token, but the server's version is unchanged, so a copy of the token works until it expires.
+**Also ends every earlier session:** changing the password (diagram 1), or an admin resetting it, raises the token version. **Known gap:** if the logout request cannot reach the server, the browser still forgets the token, but the server's version is unchanged, so a copy of the token works until it expires.
 
 ---
 

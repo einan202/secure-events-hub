@@ -38,8 +38,8 @@ Diagrams: [login and first password change](docs/FLOWS.md#1-login-session-and-fi
 - **Session:** a signed token (JWT, HS256), valid for 15 minutes, kept in `localStorage` and sent as `Authorization: Bearer <token>`.
 - **Protected pages:** signed-out visitors see only the login form, and the API answers 401 without a valid token. You stay signed in across pages and reloads until the token expires.
 - **Every request:** the API checks the signature and expiry, then reloads the user, so disabling, deleting or demoting an account applies at once.
-- **Logout:** ends all of that user's sessions, on every device. So do disabling the account and changing the password.
-- **First login:** a user created by an admin must replace the temporary password before doing anything else.
+- **Logout:** ends all of that user's sessions, on every device. So do disabling the account, changing the password and an admin resetting it.
+- **First login:** a user created by an admin must replace the temporary password before doing anything else. When an admin resets a password, the user signs in and must choose a new one the same way; the admin never sets or sees it.
 
 ## Authorization
 
@@ -54,13 +54,13 @@ The API enforces the rules, so calling it directly does not get around them. Hid
 | See IP addresses | Yes | Yes | **No** |
 | See raw event data | Yes | Yes | **No** |
 | Download events (JSON) | Yes | Yes | **No** |
-| Manage users (list, add, role, enable/disable, delete) | Yes | **No** | **No** |
+| Manage users (list, add, role, enable/disable, reset password, delete) | Yes | **No** | **No** |
 | Log in, log out, change own password | Yes | Yes | Yes |
 
 - **Identity comes only from the signed token**, never from anything else in the request.
 - **Every protected route declares its check** (`backend/app/api/deps.py`), and a test calls each one without a token.
 - **Other users' events:** queries filter by owner; asking for one returns 404, so IDs cannot be probed.
-- **User management** requires the admin role, and admins cannot delete, disable or demote themselves.
+- **User management** requires the admin role, and admins cannot delete, disable, demote or reset the password of themselves.
 - **IP addresses** are removed from viewers' responses, including from free text (bare decimal forms are not recognised).
 - **Raw data and download** are hidden from viewers on screen only; the API still returns their own events, without IPs.
 

@@ -15,6 +15,7 @@ ROUTES = [
     ("post", "/api/users", NEW),
     ("patch", "/api/users/usr-003", {"role": "admin"}),
     ("delete", "/api/users/usr-003", None),
+    ("post", "/api/users/usr-003/reset-password", None),
 ]
 
 
@@ -131,3 +132,36 @@ def test_delete_ends_access_keeps_events_and_survives_a_restart(client, login):
 def test_weak_password_message_has_no_field_name(client, login):
     response = client.post("/api/users", json={**NEW, "password": "weak"}, headers=login("admin"))
     assert response.json()["error"].startswith("Password must be 8-128 characters")
+
+
+def test_password_reset_makes_the_user_choose_a_new_password(client, login):
+    admin, analyst = login("admin"), login("analyst")
+
+    assert client.post("/api/users/usr-002/reset-password", headers=admin).status_code == 200
+    assert client.get("/api/auth/me", headers=analyst).status_code == 401  # signed out at once
+
+    def sign_in(password):
+        return client.post("/api/auth/login", json={"email": "analyst@penguwave.io", "password": password})
+
+    again = sign_in("Analyst#Test1")
+    assert again.status_code == 200 and again.json()["user"]["mustChangePassword"] is True
+    headers = {"Authorization": f"Bearer {again.json()['token']}"}
+    assert client.get("/api/events", headers=headers).status_code == 403  # nothing until it is changed
+
+    changed = client.post("/api/auth/change-password", headers=headers,
+                          json={"currentPassword": "Analyst#Test1", "newPassword": "Chosen#456"})
+    headers = {"Authorization": f"Bearer {changed.json()['token']}"}
+    assert client.get("/api/events", headers=headers).status_code == 200
+    assert sign_in("Analyst#Test1").status_code == 401  # the old password is gone
+    assert client.get("/api/auth/me", headers=admin).status_code == 200  # the admin stays signed in
+
+
+def test_password_reset_does_not_enable_a_disabled_account(client, login):
+    admin = login("admin")
+    client.patch("/api/users/usr-002", json={"status": "disabled"}, headers=admin)
+
+    reset = client.post("/api/users/usr-002/reset-password", headers=admin)
+
+    assert reset.json()["status"] == "disabled"
+    signed_in = client.post("/api/auth/login", json={"email": "analyst@penguwave.io", "password": "Analyst#Test1"})
+    assert signed_in.status_code == 401

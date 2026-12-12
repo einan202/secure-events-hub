@@ -344,6 +344,17 @@ textarea {
   background: var(--high-bg);
 }
 
+.btn-quiet {
+  color: var(--accent-text);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.btn-quiet:hover {
+  background: var(--accent-soft);
+}
+
 .btn-icon {
   width: 36px;
   height: 36px;
@@ -740,7 +751,36 @@ textarea {
   gap: 10px;
 }
 
+.notice {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.confirm.confirm-reset {
+  padding: 4px 4px 4px 12px;
+  color: var(--accent-text);
+  font-weight: 500;
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .confirm {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  white-space: normal;
   display: inline-flex;
   align-items: center;
   gap: 8px;

@@ -52,6 +52,14 @@ export const LogoutIcon = () => (
   </Svg>
 );
 
+export const KeyIcon = () => (
+  <Svg size={16}>
+    <circle cx="8" cy="15" r="4.5" />
+    <path d="M11.2 11.8L20 3" />
+    <path d="M16.5 6.5l3 3" />
+  </Svg>
+);
+
 export const SearchIcon = () => (
   <Svg size={17}>
     <circle cx="11" cy="11" r="7" />
