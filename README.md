@@ -3,7 +3,7 @@
 Portal for viewing security events and managing users. React + Vite frontend, FastAPI backend, PostgreSQL.
 This is a proof of concept.
 
-Documents: [threats](THREATS.md), [analysis of the initial code](ANALYSIS_INITIAL_CODE.md), [decisions](docs/DECISIONS.md), [testing](docs/TESTING.md), [flow diagrams](docs/FLOWS.md), [API contract](docs/api_contract.md).
+Documents: [threats](THREATS.md), [analysis of the initial code](docs/ANALYSIS_INITIAL_CODE.md), [decisions](docs/DECISIONS.md), [testing](docs/TESTING.md), [flow diagrams](docs/FLOWS.md), [API contract](docs/api_contract.md).
 
 ## Run
 
@@ -27,11 +27,6 @@ Sign in with one of the users below. The API is at http://localhost:3001.
 | admin@penguwave.io | `SEED_ADMIN_PASSWORD` | all events, user management |
 | analyst@penguwave.io | `SEED_ANALYST_PASSWORD` | own events |
 | viewer@penguwave.io | `SEED_VIEWER_PASSWORD` | own events, without IP addresses |
-
-| To | Run |
-|---|---|
-| Stop | `docker compose down` |
-| Stop and delete the database | `docker compose down -v` |
 
 Keep `.env` while you keep the database. Optional settings are in `.env.example`, tests in [testing](docs/TESTING.md), with a diagram of [CI and merging](docs/FLOWS.md#5-ci-and-merging).
 
