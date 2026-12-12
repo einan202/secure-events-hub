@@ -28,6 +28,14 @@ Sign in with one of the users below. The API is at http://localhost:3001.
 | analyst@penguwave.io | `SEED_ANALYST_PASSWORD` | own events |
 | viewer@penguwave.io | `SEED_VIEWER_PASSWORD` | own events, without IP addresses |
 
+The setup script generated the passwords. To see them, run this in the project folder:
+
+```bash
+grep SEED_ .env
+```
+
+`.env` keeps the original passwords, also after one is changed in the app.
+
 Keep `.env` while you keep the database. Optional settings are in `.env.example`, tests in [testing](docs/TESTING.md), with a diagram of [CI and merging](docs/FLOWS.md#5-ci-and-merging).
 
 ## Authentication
