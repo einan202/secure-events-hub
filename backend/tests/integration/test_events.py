@@ -81,3 +81,81 @@ def test_promoting_a_viewer_reveals_ips_at_once(client, login):
     viewer = login("viewer")
     client.patch("/api/users/usr-003", json={"role": "analyst"}, headers=login("admin"))
     assert all("sourceIp" in event for event in client.get("/api/events", headers=viewer).json())
+
+
+# --- Filtering and paging, against the real data.
+
+def listing(client, headers, query=""):
+    response = client.get(f"/api/events?{query}", headers=headers)
+    assert response.status_code == 200
+    return [e["id"] for e in response.json()], int(response.headers["X-Total-Count"])
+
+
+def test_without_parameters_everything_comes_back_and_the_total_matches(client, login):
+    ids, total = listing(client, login("admin"))
+
+    assert (len(ids), total) == (len(RAW), len(RAW))
+
+
+def test_pages_follow_each_other_without_gaps_or_repeats(client, login):
+    headers = login("admin")
+    seen = []
+
+    for offset in range(0, len(RAW), 20):
+        ids, total = listing(client, headers, f"limit=20&offset={offset}")
+        assert total == len(RAW) and len(ids) == min(20, len(RAW) - offset)
+        seen += ids
+
+    assert seen == sorted(e["id"] for e in RAW)
+
+
+def test_a_page_past_the_end_is_empty_but_still_reports_the_total(client, login):
+    assert listing(client, login("admin"), "limit=10&offset=1000") == ([], len(RAW))
+
+
+@pytest.mark.parametrize("role, user_id", [("analyst", "usr-002"), ("viewer", "usr-003")])
+def test_paging_never_reaches_other_users_events(client, login, role, user_id):
+    headers = login(role)
+    ids, total = listing(client, headers, "limit=100")
+
+    assert (set(ids), total) == (owned(user_id), len(owned(user_id)))
+    assert listing(client, headers, f"limit=5&offset={len(owned(user_id))}") == ([], len(owned(user_id)))
+
+
+@pytest.mark.parametrize("severity", ["HIGH", "MEDIUM", "LOW"])
+def test_severity_keeps_only_that_severity(client, login, severity):
+    expected = {e["id"] for e in RAW if e["severity"] == severity}
+
+    ids, total = listing(client, login("admin"), f"severity={severity}")
+
+    assert (set(ids), total) == (expected, len(expected))
+
+
+def test_search_matches_title_description_and_hostname_in_any_case(client, login):
+    term = RAW[0]["title"].split()[0]
+    expected = {e["id"] for e in RAW
+                if any(term.lower() in e[field].lower() for field in ("title", "description", "assetHostname"))}
+
+    for spelling in (term, term.upper(), term.lower()):
+        ids, total = listing(client, login("admin"), f"search={spelling}")
+        assert (set(ids), total) == (expected, len(expected))
+
+
+def test_filters_and_paging_combine(client, login):
+    high = sorted(e["id"] for e in RAW if e["severity"] == "HIGH")
+
+    ids, total = listing(client, login("admin"), "severity=HIGH&limit=5&offset=5")
+
+    assert (ids, total) == (high[5:10], len(high))
+
+
+def test_a_viewer_cannot_find_an_event_by_an_address_that_is_hidden_from_them(client, login):
+    # Event text holds addresses (for example a description naming a source). The viewer sees them removed,
+    # so searching for one must find nothing, while an admin searching for it does find the event.
+    address, event_id = next(
+        (match, e["id"]) for e in RAW if e["userId"] == "usr-003"
+        for match in ANY_IP.findall(e["title"] + " " + e["description"])
+    )
+
+    assert listing(client, login("viewer"), f"search={address}") == ([], 0)
+    assert event_id in listing(client, login("admin"), f"search={address}")[0]

@@ -103,7 +103,22 @@ For frontend development with reload: `cd frontend && npm install && npm run dev
 2. **Import:** automatic. Each time the backend container starts, `python -m app.seed` runs before the API and imports the file only if the `events` table is empty. Users are seeded first, and each event's `userId` is stored as `user_id`.
 3. **Identify the user:** the API takes the user ID from the signed token and loads that account from the database. A missing or invalid token gets 401.
 4. **Filter:** for analysts and viewers the query adds `events.user_id = <their id>`. Admins get all events. Viewers' responses have no IP addresses.
-5. **Page:** the events page calls `GET /api/events`, and `GET /api/events/:id` when you open an event.
+5. **Page:** the events page calls `GET /api/events`, ten events at a time, and `GET /api/events/:id` when you open an event.
+
+### Paging and filtering
+
+`GET /api/events` still returns a plain array, as the contract shows. These optional query parameters narrow it, and without them you get every event you may see:
+
+| Parameter | Meaning |
+|---|---|
+| `limit` | How many events to return, 1 to 100. Without it, all of them |
+| `offset` | How many matching events to skip, 0 or more |
+| `severity` | `HIGH`, `MEDIUM` or `LOW` |
+| `search` | Text to find, up to 100 characters, in the title, description or hostname, in any case |
+
+The `X-Total-Count` header says how many events match in all, before `limit` and `offset`, so a client can show "11–20 of 50". It counts only the events the caller may see. An invalid parameter returns 400 with the usual `{ "error": "..." }`.
+
+The search runs on what the caller's role is allowed to see, after IP addresses are removed. A viewer cannot find an event by searching for an address that is hidden from them. The page sends the search 300 ms after you stop typing, and Export downloads every event that matches the filters, not just the page on screen.
 
 To apply changes made to the file, rebuild and start with an empty database (this also deletes the users you added):
 
@@ -180,6 +195,7 @@ To clear all counts: `docker compose restart backend frontend`.
 
 ## Differences from the API contract
 - Events include `userId`.
+- `GET /api/events` accepts optional `limit`, `offset`, `severity` and `search` and reports the total in an `X-Total-Count` header. The body is still the contract's array, and without parameters nothing changes.
 - A viewer's events have no `assetIp` or `sourceIp`, and IPs inside text read `[IP hidden]`.
 - Added `GET /api/health`.
 - Added `POST /api/auth/change-password`; login and me include `mustChangePassword` only while it is true.

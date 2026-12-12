@@ -10,6 +10,9 @@ const SEVERITY: Record<string, { label: string; key: string }> = {
   LOW: { label: "Low", key: "low" },
 };
 
+const PAGE_SIZE = 10;
+const SEARCH_DELAY_MS = 300;
+
 const FILTERS: [string, string][] = [
   ["ALL", "All"],
   ["HIGH", "High"],
@@ -30,21 +33,53 @@ export default function EventsPage() {
   // Viewers get no IPs, raw data or export. The API withholds the IPs itself.
   const fullAccess = user?.role === "admin" || user?.role === "analyst";
   const [search, setSearch] = useState("");
+  // The search the server was last asked for. It trails the box, so typing does not send a request per key.
+  const [query, setQuery] = useState("");
   const [severityFilter, setSeverityFilter] = useState("ALL");
+  const [page, setPage] = useState(0);
   const [selectedEvent, setSelectedEvent] = useState<SecurityEvent | null>(null);
   // The row to give keyboard focus back to when the detail panel closes.
   const openedFrom = useRef<string | null>(null);
 
-  const [events, setEvents] = useState<SecurityEvent[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState<{ key: string; page: number; events: SecurityEvent[]; total: number } | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getEvents()
-      .then(setEvents)
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
+    const timer = setTimeout(() => {
+      setQuery(search);
+      setPage(0);
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const severity = severityFilter === "ALL" ? undefined : severityFilter;
+  const key = `${severity}|${query}|${page}`;
+
+  useEffect(() => {
+    let stale = false; // an answer to an older request must not replace a newer one
+    getEvents({ severity, search: query, limit: PAGE_SIZE, offset: page * PAGE_SIZE })
+      .then(({ events, total }) => {
+        if (stale) return;
+        setError("");
+        setLoaded({ key, page, events, total });
+      })
+      .catch((err: Error) => {
+        if (stale) return;
+        setError(err.message);
+        setLoaded({ key, page, events: [], total: 0 });
+      });
+    return () => {
+      stale = true;
+    };
+  }, [key, severity, query, page]);
+
+  const loading = loaded?.key !== key;
+  const events = loaded?.events ?? [];
+  const total = loaded?.total ?? 0;
+  const pages = Math.ceil(total / PAGE_SIZE);
+  // The pager describes the rows on screen, which trail the page being fetched while it loads.
+  const shownPage = loaded?.page ?? 0;
+  const from = shownPage * PAGE_SIZE + 1;
 
   const closeEvent = () => setSelectedEvent(null);
 
@@ -73,24 +108,19 @@ export default function EventsPage() {
       .catch((err: Error) => setError(err.message));
   };
 
-  const filtered = events.filter((e) => {
-    const matchesSearch =
-      e.title.toLowerCase().includes(search.toLowerCase()) ||
-      e.description.toLowerCase().includes(search.toLowerCase()) ||
-      e.assetHostname.toLowerCase().includes(search.toLowerCase());
-    const matchesSeverity = severityFilter === "ALL" || e.severity === severityFilter;
-    return matchesSearch && matchesSeverity;
-  });
-
-  const exportEvents = () => {
-    const blob = new Blob([JSON.stringify(filtered, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "penguwave_events_export.json";
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  // Everything that matches the filters, not only the page on screen.
+  const exportEvents = () =>
+    getEvents({ severity, search: query })
+      .then(({ events: matching }) => {
+        const blob = new Blob([JSON.stringify(matching, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "penguwave_events_export.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      })
+      .catch((err: Error) => setError(err.message));
 
   return (
     <div className="page">
@@ -117,7 +147,10 @@ export default function EventsPage() {
                 key={value}
                 type="button"
                 aria-pressed={severityFilter === value}
-                onClick={() => setSeverityFilter(value)}
+                onClick={() => {
+                  setSeverityFilter(value);
+                  setPage(0);
+                }}
               >
                 {value !== "ALL" && <span className={`dot dot-${SEVERITY[value].key}`} aria-hidden="true" />}
                 {label}
@@ -137,26 +170,22 @@ export default function EventsPage() {
           </div>
         </div>
 
-        {search && (
+        {query && (
           <p className="panel-note">
-            Showing results for: <strong>{search}</strong> ({filtered.length} events)
+            Showing results for: <strong>{query}</strong> ({total} events)
           </p>
         )}
 
-        {loading ? (
-          <div className="empty">Loading events…</div>
-        ) : (
-          !error &&
-          filtered.length === 0 && (
-            <div className="empty">
-              <p className="empty-title">No events found.</p>
-              <p>Try another search or severity.</p>
-            </div>
-          )
+        {loading && events.length === 0 && <div className="empty">Loading events…</div>}
+        {!loading && !error && events.length === 0 && (
+          <div className="empty">
+            <p className="empty-title">No events found.</p>
+            <p>Try another search or severity.</p>
+          </div>
         )}
 
-        {filtered.length > 0 && (
-          <div className="table-wrap">
+        {events.length > 0 && (
+          <div className="table-wrap" aria-busy={loading}>
             <table className="table">
               <thead>
                 <tr>
@@ -168,7 +197,7 @@ export default function EventsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((event) => (
+                {events.map((event) => (
                   <tr
                     key={event.id}
                     data-event-id={event.id}
@@ -192,6 +221,25 @@ export default function EventsPage() {
               </tbody>
             </table>
           </div>
+        )}
+
+        {pages > 1 && (
+          <nav className="pager" aria-label="Pagination">
+            <span aria-live="polite">
+              Showing {from}–{from + events.length - 1} of {total}
+            </span>
+            <div className="pager-buttons">
+              <button type="button" className="btn btn-sm" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>
+                Previous
+              </button>
+              <span>
+                Page {shownPage + 1} of {pages}
+              </span>
+              <button type="button" className="btn btn-sm" disabled={page + 1 >= pages || loading} onClick={() => setPage(page + 1)}>
+                Next
+              </button>
+            </div>
+          </nav>
         )}
       </section>
 

@@ -41,6 +41,12 @@
 | uvicorn's access log is switched off (`--no-access-log`) and replaced by the request log; uvicorn's other messages use the same format | One format instead of two, and the access line gains timing and the request id |
 | The traceback of an unexpected error is logged by the request middleware, not the error handler | The middleware knows the request id; the client still only sees the generic error |
 | The database engine hides query parameters in error messages (`hide_parameters=True`) | An unexpected database error is logged with its traceback, and SQLAlchemy would otherwise include the query's values: emails and, on user creation or a password change, the password hash |
+| Events can be filtered and paged with optional `limit`, `offset`, `severity` and `search`; the response stays an array and the total is in `X-Total-Count` | The contract calls pagination optional and shows an array. A caller that sends no parameters gets exactly the contract's response, and the total travels outside the body |
+| `limit` is capped at 100 and has no default | The cap stops one request asking for an unbounded page. With no default, existing callers that do not page still get everything |
+| Filtering and paging run in the API after IP addresses are removed, not in the database query | A search over the stored text would let a viewer find an event by an address they may not see. The cost: every event the user may see is read for each request, which is fine for thousands of events. For many more, store the masked text and filter in SQL |
+| The page asks the server for each page and filter, and sends the search 300 ms after typing stops | Filtering in the browser would only cover the page on screen. The delay keeps typing from using up the nginx request limit |
+| Export asks the server for every event that matches, with no limit | Export used to cover the whole filtered list, and a page-sized export would silently contain less |
+| The pager describes the rows on screen, not the page being loaded | While a page loads the old rows stay visible, and text announcing the new range would disagree with them |
 
 ## Roles and permissions
 

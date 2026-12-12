@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { AuthProvider } from "../context/AuthProvider";
-import { fakeApi } from "./fakeApi";
+import { fakeApi, queriesTo } from "./fakeApi";
 
 const user = (role: string) => ({ id: "usr-1", email: `${role}@penguwave.io`, role, status: "active" });
 const hostile = '<img src="x" onerror="window.hacked=1">';
@@ -210,26 +210,34 @@ describe("events table controls", () => {
 
   function openEvents() {
     localStorage.setItem("token", "t");
-    fakeApi({
+    const fetchMock = fakeApi({
       "GET /api/auth/me": [200, user("analyst")],
-      "GET /api/events": [200, [event, calm]],
+      // Answers like the server: only the events of the requested severity.
+      "GET /api/events": (url) => {
+        const severity = url.searchParams.get("severity");
+        const matching = [event, calm].filter((e) => !severity || e.severity === severity);
+        return [200, matching, { "X-Total-Count": String(matching.length) }];
+      },
       "GET /api/events/evt-1": [200, event],
     });
     open("/events");
+    return fetchMock;
   }
 
-  it("filters by severity with the buttons", async () => {
-    openEvents();
+  it("filters by severity with the buttons, which the server applies", async () => {
+    const fetchMock = openEvents();
     await screen.findByRole("cell", { name: "Calm" });
     fireEvent.click(screen.getByRole("button", { name: "High" }));
+    await waitFor(() => expect(screen.queryByRole("cell", { name: "Calm" })).toBeNull());
     expect(screen.getByRole("button", { name: "High" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByRole("cell", { name: "Calm" })).toBeNull();
     expect(screen.getByRole("cell", { name: "Alert" })).toBeTruthy();
+    expect(queriesTo(fetchMock, "/api/events").at(-1)).toEqual({ severity: "HIGH", limit: "10", offset: "0" });
     fireEvent.click(screen.getByRole("button", { name: "Medium" }));
-    expect(screen.queryByRole("cell", { name: "Alert" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("cell", { name: "Alert" })).toBeNull());
     expect(screen.getByRole("cell", { name: "Calm" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "All" }));
-    expect(screen.getAllByRole("row")).toHaveLength(3); // header and two events
+    await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(3)); // header and two events
+    expect(queriesTo(fetchMock, "/api/events").at(-1)).toEqual({ limit: "10", offset: "0" });
   });
 
   it("opens an event from its title button, which keyboards and screen readers can reach", async () => {
@@ -368,7 +376,153 @@ describe("markup in data is shown as text", () => {
     open("/events");
     await screen.findByRole("cell", { name: "Alert" });
     fireEvent.change(screen.getByPlaceholderText("Search events..."), { target: { value: hostile } });
-    expect(screen.getByText(hostile, { selector: "strong" })).toBeTruthy();
+    expect(await screen.findByText(hostile, { selector: "strong" })).toBeTruthy();
     expect(document.querySelector("img")).toBeNull();
+  });
+});
+
+describe("paging", () => {
+  const many = Array.from({ length: 25 }, (_, i) => ({
+    ...event, id: `evt-${i + 1}`, title: `Event ${i + 1}`, severity: i % 2 ? "HIGH" : "MEDIUM",
+  }));
+  const countOf = (severity: string) => many.filter((e) => e.severity === severity).length;
+
+  /** A server that pages: the same slicing and total header as the real one. */
+  const pagedReply = (items: typeof many) => (url: URL): [number, unknown, Record<string, string>] => {
+    const severity = url.searchParams.get("severity");
+    const matching = items.filter((e) => !severity || e.severity === severity);
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? matching.length);
+    return [200, matching.slice(offset, offset + limit), { "X-Total-Count": String(matching.length) }];
+  };
+
+  function openPaged(items = many) {
+    localStorage.setItem("token", "t");
+    const fetchMock = fakeApi({ "GET /api/auth/me": [200, user("analyst")], "GET /api/events": pagedReply(items) });
+    open("/events");
+    return fetchMock;
+  }
+  const next = () => fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+  it("shows the first page and how many events there are in all", async () => {
+    openPaged();
+    expect(await screen.findByText("Showing 1–10 of 25")).toBeTruthy();
+    expect(screen.getByText("Page 1 of 3")).toBeTruthy();
+    expect(screen.getAllByRole("row")).toHaveLength(11); // header and ten events
+    expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("moves forward and back, and stops at the last page", async () => {
+    const fetchMock = openPaged();
+    await screen.findByText("Showing 1–10 of 25");
+    next();
+    expect(await screen.findByText("Showing 11–20 of 25")).toBeTruthy();
+    expect(queriesTo(fetchMock, "/api/events").at(-1)).toEqual({ limit: "10", offset: "10" });
+    next();
+    expect(await screen.findByText("Showing 21–25 of 25")).toBeTruthy();
+    expect(screen.getAllByRole("row")).toHaveLength(6);
+    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByText("Showing 11–20 of 25")).toBeTruthy();
+  });
+
+  it("starts again from the first page when the severity changes", async () => {
+    const fetchMock = openPaged();
+    await screen.findByText("Showing 1–10 of 25");
+    next();
+    await screen.findByText("Showing 11–20 of 25");
+    fireEvent.click(screen.getByRole("button", { name: "Medium" }));
+    expect(await screen.findByText(`Showing 1–10 of ${countOf("MEDIUM")}`)).toBeTruthy();
+    expect(queriesTo(fetchMock, "/api/events").at(-1)).toEqual({ severity: "MEDIUM", limit: "10", offset: "0" });
+  });
+
+  it("sends the search after a pause, not for every key, and starts from the first page", async () => {
+    const fetchMock = openPaged();
+    await screen.findByText("Showing 1–10 of 25");
+    next();
+    await screen.findByText("Showing 11–20 of 25");
+    const box = screen.getByPlaceholderText("Search events...");
+    fireEvent.change(box, { target: { value: "E" } });
+    fireEvent.change(box, { target: { value: "Event 2" } });
+    await screen.findByText("Showing results for:", { exact: false });
+    const searches = queriesTo(fetchMock, "/api/events").map((q) => q.search).filter(Boolean);
+    expect(searches).toEqual(["Event 2"]);
+    expect(queriesTo(fetchMock, "/api/events").at(-1)).toMatchObject({ search: "Event 2", offset: "0" });
+  });
+
+  it("shows no paging controls when everything fits on one page", async () => {
+    openPaged(many.slice(0, 5));
+    await screen.findByRole("cell", { name: "Event 1" });
+    expect(screen.queryByRole("navigation", { name: "Pagination" })).toBeNull();
+  });
+
+  it("exports everything that matches the filters, not only the page on screen", async () => {
+    const createObjectURL = vi.fn(() => "blob:export");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const fetchMock = openPaged();
+    await screen.findByText("Showing 1–10 of 25");
+    fireEvent.click(screen.getByRole("button", { name: "Medium" }));
+    await screen.findByText(`Showing 1–10 of ${countOf("MEDIUM")}`);
+
+    fireEvent.click(screen.getByRole("button", { name: /Export Events/ }));
+
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
+    expect(queriesTo(fetchMock, "/api/events").at(-1)).toEqual({ severity: "MEDIUM" }); // no limit, no offset
+    const exported = JSON.parse(await (createObjectURL.mock.calls[0] as unknown as [Blob])[0].text());
+    expect(exported).toHaveLength(countOf("MEDIUM"));
+  });
+
+  it("keeps describing the rows on screen until the next page has arrived", async () => {
+    localStorage.setItem("token", "t");
+    let releaseSecondPage = () => {};
+    const held = new Promise<void>((resolve) => (releaseSecondPage = resolve));
+    const reply = pagedReply(many);
+    fakeApi({
+      "GET /api/auth/me": [200, user("analyst")],
+      "GET /api/events": async (url) => {
+        if (url.searchParams.get("offset") === "10") await held;
+        return reply(url);
+      },
+    });
+    open("/events");
+    await screen.findByText("Showing 1–10 of 25");
+
+    next(); // the answer is held back
+    await waitFor(() => expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true));
+    expect(screen.getByText("Showing 1–10 of 25")).toBeTruthy();
+    expect(screen.getByText("Page 1 of 3")).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "Event 1" })).toBeTruthy();
+
+    releaseSecondPage();
+    expect(await screen.findByText("Showing 11–20 of 25")).toBeTruthy();
+    expect(screen.getByText("Page 2 of 3")).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "Event 11" })).toBeTruthy();
+  });
+
+  it("ignores a slow answer to an older request", async () => {
+    localStorage.setItem("token", "t");
+    let releaseHigh = () => {};
+    const heldHigh = new Promise<void>((resolve) => (releaseHigh = resolve));
+    const reply = pagedReply(many);
+    fakeApi({
+      "GET /api/auth/me": [200, user("analyst")],
+      "GET /api/events": async (url) => {
+        if (url.searchParams.get("severity") === "HIGH") await heldHigh;
+        return reply(url);
+      },
+    });
+    open("/events");
+    await screen.findByText("Showing 1–10 of 25");
+    fireEvent.click(screen.getByRole("button", { name: "High" })); // answer held back
+    fireEvent.click(screen.getByRole("button", { name: "Medium" }));
+    await screen.findByText(`Showing 1–10 of ${countOf("MEDIUM")}`);
+
+    releaseHigh();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.getByText(`Showing 1–10 of ${countOf("MEDIUM")}`)).toBeTruthy();
+    expect(screen.queryByText(`Showing 1–10 of ${countOf("HIGH")}`)).toBeNull();
   });
 });

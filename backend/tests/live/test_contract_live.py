@@ -84,6 +84,22 @@ def test_get_events(api, admin, temp_user):
     assert api.get("/api/events").status_code == 401
 
 
+def test_get_events_can_be_paged_and_filtered(api, admin):
+    everything = api.get("/api/events", headers=admin)
+    total = int(everything.headers["X-Total-Count"])
+    assert total == len(everything.json())
+
+    page = api.get("/api/events?limit=5&offset=5", headers=admin)
+    assert [e["id"] for e in page.json()] == [e["id"] for e in everything.json()[5:10]]
+    assert page.headers["X-Total-Count"] == str(total)
+
+    high = api.get("/api/events?severity=HIGH", headers=admin).json()
+    assert high and all(e["severity"] == "HIGH" for e in high)
+
+    refused = api.get("/api/events?limit=0", headers=admin)
+    assert refused.status_code == 400 and list(refused.json()) == ["error"]
+
+
 def test_get_event_by_id(api, admin, temp_user):
     event_id = api.get("/api/events", headers=admin).json()[0]["id"]
     assert set(api.get(f"/api/events/{event_id}", headers=admin).json()) == EVENT_FIELDS

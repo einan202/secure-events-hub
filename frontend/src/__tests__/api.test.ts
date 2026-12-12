@@ -4,6 +4,30 @@ import {
 } from "../services/api";
 import { fakeApi } from "./fakeApi";
 
+describe("getEvents", () => {
+  it("sends only the parameters that are set", async () => {
+    const fetchMock = fakeApi({ "GET /api/events": [200, []] });
+    await getEvents({ severity: "HIGH", search: "", limit: 10, offset: 0 });
+    expect(fetchMock.mock.calls[0][0]).toBe("http://api.test/api/events?severity=HIGH&limit=10&offset=0");
+  });
+
+  it("encodes what was searched for", async () => {
+    const fetchMock = fakeApi({ "GET /api/events": [200, []] });
+    await getEvents({ search: "a&b=c #1" });
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("search")).toBe("a&b=c #1");
+  });
+
+  it("returns the events and the total the server reports", async () => {
+    fakeApi({ "GET /api/events": [200, [{ id: "evt-1" }], { "X-Total-Count": "42" }] });
+    expect(await getEvents({ limit: 1 })).toEqual({ events: [{ id: "evt-1" }], total: 42 });
+  });
+
+  it("falls back to the length of the list when the server reports no total", async () => {
+    fakeApi({ "GET /api/events": [200, [{ id: "evt-1" }, { id: "evt-2" }]] });
+    expect((await getEvents()).total).toBe(2);
+  });
+});
+
 describe("api wrapper", () => {
   it("uses the base URL from the environment and sends the token", async () => {
     localStorage.setItem("token", "abc");

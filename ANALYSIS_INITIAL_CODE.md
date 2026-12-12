@@ -56,4 +56,4 @@ Each finding has a status. **Fixed** means it is solved in the current code (see
 - **No loading, error or empty states** when data is fetched (there was nothing to fetch yet).
 - **The contract and the data disagree:** `userId` is on every mock event and in `SecurityEvent` (`src/types.ts:11`), but not in the contract's event shape. We kept `userId` in the response and recorded it in `docs/DECISIONS.md`.
 - **Ownership was undefined:** the assignment says users must not access other users' data, but the starter has no notion of who owns an event beyond `userId`. We defined it: analysts and viewers see only their own events, admins see all.
-- **Pagination** is mentioned as optional in the contract and was not added.
+- **Pagination** is mentioned as optional in the contract. It was left out at first and added later as optional `limit` and `offset` parameters, with filters, see the README.

@@ -20,7 +20,7 @@ export function setUnauthorizedHandler(handler: () => void) {
 }
 
 /** The only place that calls fetch: base URL, token, timeout and errors. */
-async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+async function request<T>(path: string, method = "GET", body?: unknown): Promise<{ data: T; headers: Headers }> {
   const baseUrl = import.meta.env.VITE_API_URL;
   if (!baseUrl) throw new ApiError("VITE_API_URL is not set. See .env.example.", 0);
 
@@ -54,7 +54,11 @@ async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> 
     }
     throw new ApiError(data?.error ?? "Request failed.", res.status);
   }
-  return data as T;
+  return { data: data as T, headers: res.headers };
+}
+
+async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  return (await request<T>(path, method, body)).data;
 }
 
 type Session = { token: string; user: Pick<User, "id" | "email" | "role"> & { mustChangePassword?: boolean } };
@@ -82,7 +86,19 @@ export async function logout() {
 }
 
 export const getMe = () => api<User>("/api/auth/me");
-export const getEvents = () => api<SecurityEvent[]>("/api/events");
+export type EventQuery = { severity?: string; search?: string; limit?: number; offset?: number };
+
+/** The events that match, one page of them if a limit is given, and how many match in all. */
+export async function getEvents(query: EventQuery = {}) {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined && value !== "") params.set(name, String(value));
+  }
+  const qs = params.toString();
+  const { data, headers } = await request<SecurityEvent[]>(`/api/events${qs ? `?${qs}` : ""}`);
+  const total = headers.get("X-Total-Count");
+  return { events: data, total: total === null ? data.length : Number(total) };
+}
 export const getEvent = (id: string) => api<SecurityEvent>(`/api/events/${encodeURIComponent(id)}`);
 export const getUsers = () => api<User[]>("/api/users");
 export const createUser = (user: { email: string; password: string; role: string }) =>

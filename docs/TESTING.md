@@ -34,8 +34,10 @@ There are no browser end-to-end tests yet.
 | Users | Duplicate email in another case; weak password; client-chosen id; empty update; unknown id; admin locking themselves out |
 | Account changes | Disable then re-enable does not revive old tokens; role change applies to a live token; deleted user stays deleted after reseeding and their events remain for admins |
 | Events | Own events only; another user's event is indistinguishable from a missing one; query parameters cannot widen access; seeding twice adds nothing |
+| Event paging and filters | Pages follow each other without gaps or repeats; a page past the end is empty but reports the total; the total counts only the caller's events; severity and search (title, description, hostname, any case) and their combination; every invalid parameter is refused as 400 with the contract's error shape; the total header is readable across origins; a viewer cannot find an event by a hidden address (checked to fail against an implementation that searches the stored text) |
 | Contract shape | List and single event equal the source data field for field; login returns only id, email and role |
 | Frontend | Signed out on every route; rejected stored token; non-admin on `/users`; missing `VITE_API_URL`; timeout; offline logout; non-JSON error; markup in description and search |
+| Events page paging | Ten per page with the range and total; Next and Previous, stopping at the ends; a new severity or search starts again at page one; the search is sent after a pause, once; no pager when everything fits; export asks for every match without a limit; a slow answer to an older request is ignored; the pager describes the rows on screen while the next page loads (the last two checked to fail without the fix) |
 
 ## Found by these tests
 An empty stored password hash could be verified with the internal dummy password. Fixed in `backend/app/services/passwords.py`, covered by `test_missing_or_corrupt_hash_never_verifies`.
