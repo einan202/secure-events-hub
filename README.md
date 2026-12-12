@@ -1,4 +1,4 @@
-# PenguWave: Security Operations Portal
+# Secure Events Hub
 
 Portal for viewing security events and managing users. React + Vite frontend, FastAPI backend, PostgreSQL.
 This is a proof of concept.
@@ -12,8 +12,8 @@ Diagram: [containers, ports and startup](docs/FLOWS.md#4-containers-ports-and-st
 Needs Docker with Compose v2 (running), `bash`, `openssl`, and free ports 8088 and 3001.
 
 ```bash
-git clone https://github.com/einan202/secure-platform.git
-cd secure-platform
+git clone https://github.com/einan202/secure-events-hub.git
+cd secure-events-hub
 ./scripts/setup-env.sh                  # creates .env with random secrets, once
 docker compose up -d --build --wait     # builds, seeds the database and starts everything
 ```
