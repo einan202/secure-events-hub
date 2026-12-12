@@ -3,7 +3,7 @@
 Portal for viewing security events and managing users. React + Vite frontend, FastAPI backend, PostgreSQL.
 This is the proof of concept: see **Known gaps** before using it for anything real.
 
-Related documents: [threats](THREATS.md), [analysis of the initial code](ANALYSIS_INITIAL_CODE.md), [decisions](docs/DECISIONS.md), [testing](docs/TESTING.md), [API contract](docs/api_contract.md).
+Related documents: [threats](THREATS.md), [analysis of the initial code](ANALYSIS_INITIAL_CODE.md), [decisions](docs/DECISIONS.md), [testing](docs/TESTING.md), [flow diagrams](docs/FLOWS.md), [API contract](docs/api_contract.md).
 
 ## Project structure
 
@@ -26,7 +26,7 @@ backend/                    FastAPI app
   tests/                    unit, integration and live HTTP tests
   Dockerfile  requirements*.txt
 data/                       the provided mock events
-docs/                       API contract, decisions, testing
+docs/                       API contract, decisions, testing, flow diagrams
 scripts/                    setup-env.sh, check-rate-limits.sh
 docker-compose.yml  .env.example  .github/workflows/ci.yml
 ```
