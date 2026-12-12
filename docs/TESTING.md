@@ -2,6 +2,10 @@
 
 Run `./scripts/setup-env.sh` once first.
 
+- The frontend tests need Node.js 20.19 or newer.
+- The live tests and the rate limit check need the stack running (`docker compose up -d --wait`).
+- The live tests sign in as the seeded admin with the password in `.env`, so they fail if it was changed in the app.
+
 | Suite | Command |
 |---|---|
 | Backend unit and integration | `docker compose run --rm --build backend-tests` |

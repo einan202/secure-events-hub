@@ -8,7 +8,7 @@ Findings in the starter repository before any change. Paths and line numbers are
 |---|---|---|
 | High | 7 | Two cross-site scripting holes, an open users page, hardcoded and visible passwords, passwords written to the console, no login gate |
 | Medium | 7 | Token stored without checking the login result, no error handling, IP addresses exposed everywhere, no route protection or logout |
-| Low | 7 | Duplicate code, unused API client, committed build output, unclear data model, missing UX states |
+| Low | 7 | Unused API client, hardcoded API address, visible password field, delete without confirmation, committed build output |
 
 Each finding has a status. **Fixed** means it is solved in the current code (see `README.md`); **Changed** means the design changed so the problem no longer exists.
 
